@@ -1,0 +1,8 @@
+ÉOLO — versão com servidor local
+
+1. Deixe todos os arquivos desta pasta juntos.
+2. Execute eolo_server.exe.
+3. Abra o endereço mostrado pelo servidor (normalmente http://localhost:8000 ou semelhante).
+4. Abra o Éolo por esse endereço, não clicando diretamente no arquivo eolo.html.
+
+O servidor local é importante para usar o Web Bluetooth no navegador em um ambiente local.

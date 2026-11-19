@@ -1,0 +1,24 @@
+ÉOLO — BLE + Puffs físicos + lista de bombinhas
+
+Esta versão mantém o cadastro/login/Supabase e corrige a área de Uso da bombinha.
+
+O que foi ajustado:
+- puff recebido pelo Bluetooth do ESP32 é contabilizado no cartucho atual e no total geral;
+- eventos do ESP32 não são contados duas vezes;
+- a fila do ESP32 só recebe LIMPAR depois que os eventos foram lidos;
+- o contador visual agora atualiza os IDs usados na página;
+- foi adicionada uma lista lateral com todas as bombinhas cadastradas;
+- bombinha conectada fica marcada na lista;
+- uma bombinha nova pode ser cadastrada automaticamente ao ser reconhecida pelo BLE;
+- o arquivo eolo_BLE.ino do projeto foi incluído neste pacote para referência.
+
+Teste:
+1. Abra o Éolo pelo servidor/local seguro (localhost) no Chrome ou Edge.
+2. Entre com sua conta.
+3. Abra “Uso da bombinha”.
+4. Clique “Conectar à bombinha”.
+5. Selecione INALADOR-A-001.
+6. Aperte o botão físico do puff no ESP32.
+7. O contador deve aumentar automaticamente e o log deve mostrar “PUFF recebido pelo Bluetooth”.
+
+Não existe botão manual para registrar puff nesta versão.

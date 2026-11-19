@@ -184,7 +184,13 @@ async function carregarDadosBancoEolo(){
         return {
           id: String(b.id),
           dbId: b.id,
-          nome: b.nome || b.dispositivo_nome || dados.nome || 'INALADOR-A-001',
+          nome: dados.apelido || dados.nome || b.nome || b.dispositivo_nome || 'INALADOR-A-001',
+          bleNome: dados.bleNome || b.dispositivo_nome || b.nome || 'INALADOR-A-001',
+          tipo: dados.tipo || 'diario',
+          medicamento: dados.medicamento || '',
+          dose: dados.dose || '',
+          totalDoses: Number(dados.totalDoses || 200),
+          observacoes: dados.observacoes || '',
           paciente: nomesUsuarios.paciente,
           selecionada: !!dados.selecionada,
           conectado: false,
@@ -288,44 +294,99 @@ async function salvarRegistroNoBancoEolo(registro){
 }
 
 async function salvarBombinhaNoBancoEolo(bombinha){
-  if(!bancoEoloPronto || !pacienteBancoEolo || !bombinha) return;
+  if(!bancoEoloPronto || !pacienteBancoEolo || !bombinha) return false;
+
+  const dispositivo = bombinha.bleNome || bombinha.nome || 'INALADOR-A-001';
   const dados = {
-    nome:bombinha.nome,
-    dispositivo_nome:bombinha.nome,
-    selecionada:!!bombinha.selecionada,
+    apelido:bombinha.nome || 'Bombinha',
+    nome:bombinha.nome || 'Bombinha',
+    tipo:bombinha.tipo || 'diario',
+    bleNome:dispositivo,
+    medicamento:bombinha.medicamento || '',
+    dose:bombinha.dose || '',
+    totalDoses:Number(bombinha.totalDoses || bombinha.total || 200),
     puffsCartucho:Number(bombinha.puffsCartucho||0),
     totalPuffs:Number(bombinha.totalPuffs||0),
     cartuchoAtual:Number(bombinha.cartuchoAtual||1),
     totalCartuchos:Number(bombinha.totalCartuchos||1),
     cilindroPresente:bombinha.cilindroPresente!==false,
     validade:bombinha.validade||'',
+    observacoes:bombinha.observacoes||'',
+    selecionada:!!bombinha.selecionada,
     eventos:Array.isArray(bombinha.eventos)?bombinha.eventos:[],
     ultimoUptime:Number(bombinha.ultimoUptime||0),
     ultimaSincronizacao:bombinha.ultimaSincronizacao||null
   };
 
   if(bombinha.dbId){
-    const resultado = await eoloSupabase.from('bombinhas').update({nome:bombinha.nome, dispositivo_nome:bombinha.nome, dados}).eq('id', bombinha.dbId);
-    if(resultado.error) console.error('Erro ao atualizar bombinha:', resultado.error);
-    return;
+    const resultado = await eoloSupabase
+      .from('bombinhas')
+      .update({nome:bombinha.nome || 'Bombinha', dispositivo_nome:dispositivo, dados, atualizado_em:new Date().toISOString()})
+      .eq('id', bombinha.dbId);
+    if(resultado.error){
+      console.error('Erro ao atualizar bombinha:', resultado.error);
+      return false;
+    }
+    return true;
   }
 
-  const existente = await eoloSupabase.from('bombinhas').select('id').eq('paciente_id',pacienteBancoEolo.id).eq('dispositivo_nome',bombinha.nome).limit(1).maybeSingle();
-  if(existente.error){ console.error('Erro ao procurar bombinha:', existente.error); return; }
+  const existente = await eoloSupabase
+    .from('bombinhas')
+    .select('id')
+    .eq('paciente_id',pacienteBancoEolo.id)
+    .eq('dispositivo_nome',dispositivo)
+    .limit(1)
+    .maybeSingle();
+
+  if(existente.error){
+    console.error('Erro ao procurar bombinha:', existente.error);
+    return false;
+  }
+
   if(existente.data?.id){
     bombinha.dbId = existente.data.id;
     bombinha.id = String(existente.data.id);
-    const resultado = await eoloSupabase.from('bombinhas').update({nome:bombinha.nome,dados}).eq('id',existente.data.id);
-    if(resultado.error) console.error('Erro ao atualizar bombinha:', resultado.error);
-  }else{
-    const resultado = await eoloSupabase.from('bombinhas').insert({paciente_id:pacienteBancoEolo.id,nome:bombinha.nome,dispositivo_nome:bombinha.nome,dados}).select('id').single();
-    if(resultado.error) console.error('Erro ao criar bombinha:', resultado.error);
-    else { bombinha.dbId=resultado.data.id; bombinha.id=String(resultado.data.id); }
+    const resultado = await eoloSupabase
+      .from('bombinhas')
+      .update({nome:bombinha.nome || 'Bombinha',dispositivo_nome:dispositivo,dados,atualizado_em:new Date().toISOString()})
+      .eq('id',existente.data.id);
+    if(resultado.error){
+      console.error('Erro ao atualizar bombinha existente:', resultado.error);
+      return false;
+    }
+    return true;
   }
+
+  const resultado = await eoloSupabase
+    .from('bombinhas')
+    .insert({
+      paciente_id:pacienteBancoEolo.id,
+      nome:bombinha.nome || 'Bombinha',
+      dispositivo_nome:dispositivo,
+      dados
+    })
+    .select('id')
+    .single();
+
+  if(resultado.error){
+    console.error('Erro ao criar bombinha:', resultado.error);
+    return false;
+  }
+
+  bombinha.dbId=resultado.data.id;
+  bombinha.id=String(resultado.data.id);
+  return true;
 }
 
 async function salvarEventoNoBancoEolo(evento){
-  if(!bancoEoloPronto || !bombinhaAtualEolo?.dbId) return;
+  if(!bancoEoloPronto || !pacienteBancoEolo || !bombinhaAtualEolo) return false;
+
+  // Garante que a bombinha já exista no banco antes do evento.
+  if(!bombinhaAtualEolo.dbId){
+    const ok=await salvarBombinhaNoBancoEolo(bombinhaAtualEolo);
+    if(!ok || !bombinhaAtualEolo.dbId) return false;
+  }
+
   const resultado = await eoloSupabase.from('eventos_bombinha').insert({
     bombinha_id:bombinhaAtualEolo.dbId,
     tipo:evento.tipo,
@@ -333,7 +394,13 @@ async function salvarEventoNoBancoEolo(evento){
     dados:evento,
     ocorrido_em:evento.data || new Date().toISOString()
   });
-  if(resultado.error) console.error('Erro ao salvar evento da bombinha:', resultado.error);
+
+  if(resultado.error){
+    console.error('Erro ao salvar evento da bombinha:', resultado.error);
+    return false;
+  }
+
+  return true;
 }
 
 function chaveCadastroPendenteEolo(email){
@@ -1295,6 +1362,41 @@ const EVENTO_PUFF_EOLO=1;
 const EVENTO_CILINDRO_REMOVIDO_EOLO=2;
 const EVENTO_CILINDRO_INSERIDO_EOLO=3;
 
+// Estado da fila já processada. Sem esta variável, a leitura BLE
+// gera "assinaturaFilaLimpaEolo is not defined" e a sincronização para.
+let assinaturaFilaLimpaEolo='';
+
+function logBleEolo(mensagem){
+  const log=document.getElementById('logBleEolo');
+  const texto='['+new Date().toLocaleTimeString('pt-BR')+'] '+mensagem;
+  if(log){
+    const anterior=log.textContent && !/Aguardando conexão com a bombinha\.\.\.$/.test(log.textContent)
+      ? log.textContent
+      : '';
+    log.textContent=anterior ? texto+'\n'+anterior : texto;
+  }
+  console.log('[Éolo BLE]',mensagem);
+}
+
+function atualizarConexaoEolo(texto, ligado=conectadoEolo, buscando=false){
+  const ponto=document.getElementById('pontoConexaoEolo');
+  const status=document.getElementById('textoConexaoEolo');
+  const botao=document.getElementById('btnConectarEolo');
+
+  let mensagem=texto;
+  if(!mensagem){
+    mensagem=ligado ? 'Conectada' : (buscando ? 'Procurando bombinha...' : 'Aguardando conexão com a bombinha...');
+  }
+
+  if(status) status.textContent=mensagem;
+  if(ponto) ponto.classList.toggle('on',!!ligado);
+
+  if(botao){
+    botao.disabled=!!buscando;
+    if(buscando) botao.textContent='Procurando...';
+    else botao.textContent=ligado ? 'Desconectar' : 'Conectar à bombinha';
+  }
+}
 
 /* ==================== CARREGAR BOMBINHAS ==================== */
 
@@ -1334,6 +1436,11 @@ function criarBombinhaLocalEolo(nome='INALADOR-A-001'){
   const nova={
     id:'bombinha-'+Date.now(),
     nome:nome,
+    bleNome:nome,
+    tipo:'diario',
+    medicamento:'',
+    dose:'',
+    totalDoses:200,
     paciente:nomesUsuarios.paciente,
     selecionada:true,
     conectado:false,
@@ -1357,7 +1464,7 @@ function criarBombinhaLocalEolo(nome='INALADOR-A-001'){
 }
 
 function selecionarBombinhaEolo(id){
-  const encontrada=bombinhasEolo.find(b=>b.id===id);
+  const encontrada=bombinhasEolo.find(b=>String(b.id)===String(id));
 
   if(!encontrada) return;
 
@@ -1373,132 +1480,198 @@ function selecionarBombinhaEolo(id){
 }
 
 function renderBombinhasEolo(){
+  // Mantém qualquer seletor antigo que exista no HTML.
   const select=document.getElementById('seletorBombinha');
-  if(!select) return;
+  if(select){
+    select.innerHTML='';
 
-  select.innerHTML='';
+    if(!bombinhasEolo.length){
+      const option=document.createElement('option');
+      option.value='';
+      option.textContent='Nenhuma bombinha cadastrada';
+      select.appendChild(option);
+    }else{
+      bombinhasEolo.forEach(b=>{
+        const option=document.createElement('option');
+        option.value=b.id;
+        option.textContent=b.nome+(b.conectado?' • conectada':'');
+        option.selected=b.selecionada;
+        select.appendChild(option);
+      });
+      select.onchange=()=>selecionarBombinhaEolo(select.value);
+    }
+  }
+
+  renderListaBombinhasUsoEolo();
+}
+
+function renderListaBombinhasUsoEolo(){
+  const lista=document.getElementById('listaBombinhasUsoEolo');
+  if(!lista) return;
+
+  lista.innerHTML='';
 
   if(!bombinhasEolo.length){
-    const option=document.createElement('option');
-    option.value='';
-    option.textContent='Nenhuma bombinha cadastrada';
-    select.appendChild(option);
+    const vazio=document.createElement('div');
+    vazio.className='item-bombinha-eolo vazio-bombinha-eolo';
+    vazio.innerHTML='<strong>Nenhuma bombinha</strong><span>Conecte uma pelo Bluetooth ou adicione uma bombinha.</span>';
+    lista.appendChild(vazio);
     return;
   }
 
   bombinhasEolo.forEach(b=>{
-    const option=document.createElement('option');
-    option.value=b.id;
-    option.textContent=b.nome+(b.conectado?' • conectada':'');
-    option.selected=b.selecionada;
-    select.appendChild(option);
+    const item=document.createElement('button');
+    item.type='button';
+    item.className='item-bombinha-eolo'+(b.id===bombinhaAtualEolo?.id?' selecionada':'');
+    item.innerHTML=`
+      <span class="indicador-bombinha-eolo ${b.conectado?'conectada':''}"></span>
+      <span class="dados-item-bombinha-eolo">
+        <strong>${b.nome || 'Bombinha'}</strong>
+        <small>${b.conectado?'Conectada':'Desconectada'} · ${Number(b.puffsCartucho||0)} puff${Number(b.puffsCartucho||0)===1?'':'s'}</small>
+      </span>
+    `;
+    item.addEventListener('click',()=>selecionarBombinhaEolo(b.id));
+    lista.appendChild(item);
   });
-
-  select.onchange=()=>selecionarBombinhaEolo(select.value);
 }
 
 
 /* ==================== MODAL ADICIONAR BOMBINHA ==================== */
 
-function abrirModalBombinha(){
-  const modal=document.getElementById('modal-bombinha');
-  if(modal) modal.classList.add('aberto');
+function abrirModalBombinhaEolo(){
+  const modal=document.getElementById('modal-bombinha-eolo');
+  if(!modal) return;
+
+  const limpar=(id,valor='')=>{
+    const el=document.getElementById(id);
+    if(el) el.value=valor;
+  };
+
+  limpar('bApelidoEolo');
+  limpar('bTipoEolo','diario');
+  limpar('bBleEolo','INALADOR-A-001');
+  limpar('bMedEolo');
+  limpar('bDoseEolo');
+  limpar('bTotalEolo','200');
+  limpar('bValidadeEolo');
+  limpar('bObsEolo');
+
+  modal.classList.add('aberto','show');
+  requestAnimationFrame(()=>document.getElementById('bApelidoEolo')?.focus());
 }
 
-function fecharModalBombinha(){
-  const modal=document.getElementById('modal-bombinha');
-  if(modal) modal.classList.remove('aberto');
+function fecharModalBombinhaEolo(){
+  const modal=document.getElementById('modal-bombinha-eolo');
+  modal?.classList.remove('aberto','show');
 }
 
-function adicionarBombinhaManualEolo(){
-  const campo=document.getElementById('nomeNovaBombinha');
-  const nome=campo?.value.trim() || 'INALADOR-A-001';
 
-  criarBombinhaLocalEolo(nome);
+// Compatibilidade com partes antigas do código.
+function abrirModalBombinha(){ abrirModalBombinhaEolo(); }
+function fecharModalBombinha(){ fecharModalBombinhaEolo(); }
+
+async function salvarBombinhaEolo(){
+  const valor=id=>document.getElementById(id)?.value?.trim() || '';
+  const apelido=valor('bApelidoEolo');
+  const tipo=valor('bTipoEolo') || 'diario';
+  const bleNome=valor('bBleEolo') || 'INALADOR-A-001';
+  const medicamento=valor('bMedEolo');
+  const dose=valor('bDoseEolo');
+  const totalDoses=Number(document.getElementById('bTotalEolo')?.value || 200);
+  const validade=valor('bValidadeEolo');
+  const observacoes=valor('bObsEolo');
+
+  if(!apelido){
+    mostrarAviso('Informe um apelido para a bombinha.');
+    document.getElementById('bApelidoEolo')?.focus();
+    return;
+  }
+
+  if(!medicamento){
+    mostrarAviso('Informe o medicamento da bombinha.');
+    document.getElementById('bMedEolo')?.focus();
+    return;
+  }
+
+  if(!Number.isFinite(totalDoses) || totalDoses < 1){
+    mostrarAviso('Informe uma quantidade válida de doses.');
+    document.getElementById('bTotalEolo')?.focus();
+    return;
+  }
+
+  const nova={
+    id:'bombinha-'+Date.now(),
+    nome:apelido,
+    bleNome,
+    tipo,
+    medicamento,
+    dose,
+    totalDoses,
+    total:totalDoses,
+    validade,
+    observacoes,
+    paciente:nomesUsuarios.paciente,
+    selecionada:true,
+    conectado:false,
+    puffsCartucho:0,
+    totalPuffs:0,
+    cartuchoAtual:1,
+    totalCartuchos:1,
+    cilindroPresente:true,
+    eventos:[],
+    ultimoUptime:0,
+    ultimaSincronizacao:null
+  };
+
+  bombinhasEolo.forEach(b=>b.selecionada=false);
+  bombinhasEolo.push(nova);
+  bombinhaAtualEolo=nova;
+
+  // Salva localmente imediatamente.
+  salvarEolo(chaveBombinhasEolo(),bombinhasEolo);
+
+  // Garante que a sessão/banco estejam prontos antes de salvar no Supabase.
+  if(!bancoEoloPronto){
+    await prepararUsuarioBancoEolo();
+  }
+
+  if(bancoEoloPronto){
+    const ok=await salvarBombinhaNoBancoEolo(nova);
+    if(!ok){
+      mostrarAviso('A bombinha ficou salva no aparelho, mas não foi possível salvar no banco.');
+      logBleEolo('ERRO: não foi possível salvar a bombinha no Supabase.');
+      return;
+    }
+  }else{
+    mostrarAviso('Não foi possível preparar o banco. Entre novamente na conta e tente salvar a bombinha.');
+    return;
+  }
+
+  fecharModalBombinhaEolo();
   renderBombinhasEolo();
   renderUsoBombinhaEolo();
   renderHistoricoEolo();
-
-  if(campo) campo.value='';
-
-  fecharModalBombinha();
-  mostrarAviso('Bombinha adicionada');
+  mostrarAviso('Bombinha adicionada com sucesso.');
 }
 
-
-/* ==================== ATUALIZAÇÃO DO BOTÃO BLE ==================== */
-
-function atualizarConexaoEolo(){
-  const botoes=[
-    document.getElementById('btnConectarBombinha'),
-    document.getElementById('btnConectarBombinhaUso')
-  ].filter(Boolean);
-
-  botoes.forEach(botao=>{
-    if(ocupadoBluetoothEolo){
-      botao.textContent='Procurando...';
-      botao.disabled=true;
-      return;
-    }
-
-    botao.disabled=false;
-
-    if(conectadoEolo){
-      botao.textContent='Desconectar';
-    }else{
-      botao.textContent='Conectar à bombinha';
-    }
-  });
-
-  const indicadores=document.querySelectorAll('.status-conexao-eolo');
-
-  indicadores.forEach(indicador=>{
-    indicador.textContent=conectadoEolo?'Conectada':'Desconectada';
-    indicador.classList.toggle('conectado',conectadoEolo);
-  });
+function adicionarBombinhaManualEolo(){
+  abrirModalBombinhaEolo();
 }
-
-
-/* ==================== COMANDOS BLE ==================== */
-
-async function enviarComandoBluetoothEolo(comando){
-  if(!caracteristicaCmdBluetoothEolo) return false;
-
-  const dados=new TextEncoder().encode(comando);
-
-  try{
-    if(caracteristicaCmdBluetoothEolo.writeValueWithoutResponse){
-      await caracteristicaCmdBluetoothEolo.writeValueWithoutResponse(dados);
-    }else{
-      await caracteristicaCmdBluetoothEolo.writeValue(dados);
-    }
-
-    return true;
-  }catch(erro){
-    console.error('Erro ao enviar comando BLE:',erro);
-    return false;
-  }
-}
-
 
 /* ==================== DECODIFICAR EVENTOS ==================== */
 
-function decodificarEventosEolo(buffer){
-  const bytes=new Uint8Array(buffer);
+function decodificarEventosEolo(dataView, quantidade){
   const eventos=[];
+  const limite=Math.min(Number(quantidade)||0, Math.floor(dataView.byteLength/5));
 
-  for(let i=0;i+4<bytes.length;i+=5){
-    const tipo=bytes[i];
-
-    const uptime=
-      (bytes[i+1]) |
-      (bytes[i+2]<<8) |
-      (bytes[i+3]<<16) |
-      (bytes[i+4]<<24);
+  for(let i=0;i<limite;i++){
+    const offset=i*5;
+    const tipo=dataView.getUint8(offset);
+    const uptime=dataView.getUint32(offset+1,true);
 
     eventos.push({
-      tipo:tipo,
-      uptime:uptime>>>0
+      tipo,
+      uptime
     });
   }
 
@@ -1506,104 +1679,180 @@ function decodificarEventosEolo(buffer){
 }
 
 
-function processarEventosBluetoothEolo(eventos){
-  if(!bombinhaAtualEolo) return;
+async function processarEventosBluetoothEolo(eventos){
+  if(!bombinhaAtualEolo) return {novos:0,todosPersistidos:false};
 
-  eventos.forEach(evento=>{
-    if(evento.tipo===EVENTO_PUFF_EOLO){
-      bombinhaAtualEolo.puffsCartucho++;
-      bombinhaAtualEolo.totalPuffs++;
-
-      bombinhaAtualEolo.eventos.push({
-        tipo:'puff',
-        uptime:evento.uptime,
-        data:new Date().toISOString()
-      });
+  if(!bancoEoloPronto){
+    const preparado=await prepararUsuarioBancoEolo();
+    if(!preparado){
+      logBleEolo('ERRO: banco do Éolo não está pronto; a fila BLE NÃO será limpa.');
+      return {novos:0,todosPersistidos:false};
     }
+  }
 
-    if(evento.tipo===EVENTO_CILINDRO_REMOVIDO_EOLO){
+  let novos=0;
+  let todosPersistidos=true;
+
+  for(const evento of eventos){
+    const tipo=Number(evento.tipo);
+    const uptime=Number(evento.uptime)||0;
+
+    const jaRecebido=(bombinhaAtualEolo.eventos||[]).some(x=>
+      Number(x.uptime)===uptime &&
+      Number(x.tipoBle ?? -1)===tipo
+    );
+
+    if(jaRecebido) continue;
+
+    const agora=new Date().toISOString();
+    let tipoBanco='';
+
+    if(tipo===EVENTO_PUFF_EOLO){
+      bombinhaAtualEolo.puffsCartucho=Number(bombinhaAtualEolo.puffsCartucho||0)+1;
+      bombinhaAtualEolo.totalPuffs=Number(bombinhaAtualEolo.totalPuffs||0)+1;
+      tipoBanco='puff';
+      bombinhaAtualEolo.eventos.push({tipo:'puff',tipoBle:tipo,uptime,data:agora});
+      logBleEolo(`PUFF recebido pelo Bluetooth — cartucho atual: ${bombinhaAtualEolo.puffsCartucho}`);
+    }else if(tipo===EVENTO_CILINDRO_REMOVIDO_EOLO){
       bombinhaAtualEolo.cilindroPresente=false;
-
-      bombinhaAtualEolo.eventos.push({
-        tipo:'cilindro_removido',
-        uptime:evento.uptime,
-        data:new Date().toISOString()
-      });
-    }
-
-    if(evento.tipo===EVENTO_CILINDRO_INSERIDO_EOLO){
+      tipoBanco='cilindro_removido';
+      bombinhaAtualEolo.eventos.push({tipo:'cilindro_removido',tipoBle:tipo,uptime,data:agora});
+      logBleEolo('Cilindro removido pelo Bluetooth.');
+    }else if(tipo===EVENTO_CILINDRO_INSERIDO_EOLO){
       bombinhaAtualEolo.cilindroPresente=true;
-      bombinhaAtualEolo.totalCartuchos++;
-
+      bombinhaAtualEolo.totalCartuchos=Number(bombinhaAtualEolo.totalCartuchos||1)+1;
       bombinhaAtualEolo.puffsCartucho=0;
-
-      bombinhaAtualEolo.eventos.push({
-        tipo:'cilindro_inserido',
-        uptime:evento.uptime,
-        data:new Date().toISOString()
-      });
+      tipoBanco='cilindro_inserido';
+      bombinhaAtualEolo.eventos.push({tipo:'cilindro_inserido',tipoBle:tipo,uptime,data:agora});
+      logBleEolo('Cilindro inserido pelo Bluetooth.');
+    }else{
+      continue;
     }
-  });
+
+    const eventoOk=await salvarEventoNoBancoEolo({tipo:tipoBanco,uptime,data:agora,tipoBle:tipo});
+    if(!eventoOk){
+      // Reverte a alteração local, porque o evento não foi persistido.
+      bombinhaAtualEolo.eventos.pop();
+      if(tipo===EVENTO_PUFF_EOLO){
+        bombinhaAtualEolo.puffsCartucho=Math.max(0,Number(bombinhaAtualEolo.puffsCartucho||0)-1);
+        bombinhaAtualEolo.totalPuffs=Math.max(0,Number(bombinhaAtualEolo.totalPuffs||0)-1);
+      }else if(tipo===EVENTO_CILINDRO_REMOVIDO_EOLO){
+        bombinhaAtualEolo.cilindroPresente=true;
+      }else if(tipo===EVENTO_CILINDRO_INSERIDO_EOLO){
+        bombinhaAtualEolo.cilindroPresente=false;
+        bombinhaAtualEolo.totalCartuchos=Math.max(1,Number(bombinhaAtualEolo.totalCartuchos||1)-1);
+      }
+      todosPersistidos=false;
+      logBleEolo('ERRO: evento '+tipoBanco+' não foi salvo no Supabase. Fila BLE preservada para nova tentativa.');
+      continue;
+    }
+
+    novos++;
+  }
 
   bombinhaAtualEolo.ultimaSincronizacao=new Date().toISOString();
   bombinhaAtualEolo.conectado=conectadoEolo;
 
-  salvarBombinhasEolo();
+  const estadoOk=await salvarBombinhaNoBancoEolo(bombinhaAtualEolo);
+  if(!estadoOk){
+    todosPersistidos=false;
+    logBleEolo('ERRO: contadores da bombinha não foram atualizados no Supabase. Fila BLE preservada.');
+  }
 
+  salvarEolo(chaveBombinhasEolo(),bombinhasEolo);
+  renderBombinhasEolo();
   renderUsoBombinhaEolo();
   renderHistoricoEolo();
+
+  return {novos,todosPersistidos};
 }
 
 
 /* ==================== LEITURA BLE ==================== */
 
 async function sincronizarBluetoothEolo(){
-  if(!dispositivoBluetoothEolo || !dispositivoBluetoothEolo.gatt) return;
-  if(!dispositivoBluetoothEolo.gatt.connected) return;
-  if(!caracteristicaEventsBluetoothEolo) return;
+  if(!dispositivoBluetoothEolo?.gatt) return false;
+  if(!dispositivoBluetoothEolo.gatt.connected) return false;
 
   try{
+    const servidor=dispositivoBluetoothEolo.gatt;
+    const servico=servicoBluetoothEolo || await servidor.getPrimaryService(UUID_SERVICO_EOLO);
+    servicoBluetoothEolo=servico;
+
+    caracteristicaIdBluetoothEolo=caracteristicaIdBluetoothEolo || await servico.getCharacteristic(UUID_ID_EOLO);
+    caracteristicaCountBluetoothEolo=caracteristicaCountBluetoothEolo || await servico.getCharacteristic(UUID_COUNT_EOLO);
+    caracteristicaEventsBluetoothEolo=caracteristicaEventsBluetoothEolo || await servico.getCharacteristic(UUID_EVENTS_EOLO);
+    caracteristicaUptimeBluetoothEolo=caracteristicaUptimeBluetoothEolo || await servico.getCharacteristic(UUID_UPTIME_EOLO);
+    caracteristicaCmdBluetoothEolo=caracteristicaCmdBluetoothEolo || await servico.getCharacteristic(UUID_CMD_EOLO);
+
     const leituraId=await caracteristicaIdBluetoothEolo.readValue();
-    const decoder=new TextDecoder();
+    const idDispositivo=new TextDecoder().decode(
+      leituraId.buffer.slice(leituraId.byteOffset, leituraId.byteOffset+leituraId.byteLength)
+    ).replace(/\0/g,'').trim() || dispositivoBluetoothEolo.name || 'INALADOR-A-001';
 
-    const idDispositivo=decoder.decode(leituraId).replace(/\0/g,'').trim();
+    let bombinha=bombinhasEolo.find(b=>b.bleNome===idDispositivo || b.nome===idDispositivo);
 
-    if(idDispositivo){
-      criarBombinhaLocalEolo(idDispositivo);
-    }else if(!bombinhaAtualEolo){
-      criarBombinhaLocalEolo('INALADOR-A-001');
+    if(!bombinha){
+      bombinha=criarBombinhaLocalEolo(idDispositivo);
+      logBleEolo('Bombinha nova cadastrada automaticamente: '+idDispositivo);
+    }else{
+      bombinhaAtualEolo=bombinha;
+      bombinhasEolo.forEach(b=>b.selecionada=(b===bombinha));
+    }
+
+    bombinha.conectado=true;
+    bombinha.ultimaSincronizacao=new Date().toISOString();
+
+    // Garante que a bombinha tenha ID no Supabase antes de registrar os puffs/eventos.
+    if(bancoEoloPronto && !bombinha.dbId){
+      await salvarBombinhaNoBancoEolo(bombinha);
     }
 
     const leituraCount=await caracteristicaCountBluetoothEolo.readValue();
     const quantidadeEventos=leituraCount.getUint8(0);
 
-    const leituraEventos=await caracteristicaEventsBluetoothEolo.readValue();
-    const eventos=decodificarEventosEolo(leituraEventos.buffer);
-
-    const eventosNovos=eventos.slice(0,quantidadeEventos);
-
-    console.log(`Leitura: ${quantidadeEventos} evento(s), ${eventosNovos.length} novo(s).`);
-
-    processarEventosBluetoothEolo(eventosNovos);
-
     if(quantidadeEventos>0){
-      await enviarComandoBluetoothEolo('LIMPAR');
+      const leituraEventos=await caracteristicaEventsBluetoothEolo.readValue();
+      const eventos=decodificarEventosEolo(
+        new DataView(leituraEventos.buffer,leituraEventos.byteOffset,leituraEventos.byteLength),
+        quantidadeEventos
+      );
+
+      const assinatura=quantidadeEventos+':'+eventos.map(e=>e.tipo+'@'+e.uptime).join(',');
+      const resultadoEventos=await processarEventosBluetoothEolo(eventos);
+      const novos=resultadoEventos.novos;
+
+      logBleEolo(`Leitura BLE: ${quantidadeEventos} evento(s), ${novos} novo(s).`);
+
+      // Só limpa a fila do ESP32 quando todos os eventos desta leitura
+      // foram realmente persistidos no Supabase.
+      if(resultadoEventos.todosPersistidos && assinaturaFilaLimpaEolo!==assinatura){
+        const limpo=await enviarComandoBluetoothEolo('LIMPAR');
+        if(limpo) assinaturaFilaLimpaEolo=assinatura;
+      }
+    }else{
+      assinaturaFilaLimpaEolo='';
+      logBleEolo('Conectada. Nenhum evento novo na fila.');
     }
 
     if(caracteristicaUptimeBluetoothEolo){
       const uptime=await caracteristicaUptimeBluetoothEolo.readValue();
-
-      if(bombinhaAtualEolo){
-        bombinhaAtualEolo.ultimoUptime=uptime.getUint32(0,true);
-        salvarBombinhasEolo();
-      }
+      bombinha.ultimoUptime=uptime.getUint32(0,true);
     }
 
+    bombinha.conectado=true;
+    conectadoEolo=true;
+    salvarBombinhasEolo();
+    renderBombinhasEolo();
     renderUsoBombinhaEolo();
     renderHistoricoEolo();
+    atualizarConexaoEolo('Conectada — '+idDispositivo,true,false);
 
+    return true;
   }catch(erro){
     console.error('Erro na sincronização Bluetooth:',erro);
+    logBleEolo('Erro na leitura BLE: '+(erro?.message||erro));
+    return false;
   }
 }
 
@@ -1627,7 +1876,12 @@ async function conectarBluetoothEolo(){
   if(ocupadoBluetoothEolo) return;
 
   if(!navigator.bluetooth){
-    mostrarAviso('Seu navegador não suporta Bluetooth Web.');
+    mostrarAviso('O Bluetooth Web não está disponível neste navegador.');
+    return;
+  }
+
+  if(!window.isSecureContext){
+    mostrarAviso('O Bluetooth precisa de uma página segura. Abra o Éolo pelo endereço local do servidor (localhost) e não pelo arquivo HTML direto.');
     return;
   }
 
@@ -1688,7 +1942,8 @@ async function conectarBluetoothEolo(){
     atualizarConexaoEolo();
 
     if(erro.name!=='NotFoundError'){
-      mostrarAviso('Não foi possível conectar à bombinha');
+      console.error('Detalhes da conexão BLE:', erro);
+      mostrarAviso('Não foi possível conectar à bombinha. Verifique se o INALADOR-A-001 está ligado e anunciando via Bluetooth.');
     }
   }
 }
@@ -1714,6 +1969,7 @@ async function desconectarBluetoothEolo(){
     salvarBombinhasEolo();
   }
 
+  renderBombinhasEolo();
   atualizarConexaoEolo();
   renderUsoBombinhaEolo();
 
@@ -1795,6 +2051,7 @@ async function tentarReconectarBluetoothEolo(){
 
 function iniciarBluetoothEolo(){
   const botoes=[
+    document.getElementById('btnConectarEolo'),
     document.getElementById('btnConectarBombinha'),
     document.getElementById('btnConectarBombinhaUso')
   ].filter(Boolean);
@@ -1832,104 +2089,63 @@ function iniciarBluetoothEolo(){
 function renderUsoBombinhaEolo(){
   const bombinha=bombinhaAtualEolo;
 
-  const puffEl=document.getElementById('puffs-cartucho-atual');
-  const cartuchoEl=document.getElementById('cartucho-em-uso');
-  const cilindroEl=document.getElementById('status-cilindro');
-  const validadeEl=document.getElementById('validade-restante');
-  const nomeEl=document.getElementById('nome-bombinha-acompanhada');
-  const statusEl=document.getElementById('status-bombinha');
-
   if(!bombinha){
-    if(puffEl) puffEl.textContent='0';
-    if(cartuchoEl) cartuchoEl.textContent='—';
-    if(cilindroEl) cilindroEl.textContent='—';
-    if(validadeEl) validadeEl.textContent='—';
-    if(nomeEl) nomeEl.textContent='Nenhuma bombinha';
-    if(statusEl) statusEl.textContent='Desconectada';
+    const idsZerar=['kPuffsUso','kPuffsTotalUso','kCartuchoUso','kCilindrosUso'];
+    idsZerar.forEach(id=>{const el=document.getElementById(id);if(el)el.textContent='0';});
+    const kC=document.getElementById('kCilindroUso'); if(kC) kC.textContent='—';
+    const kCO=document.getElementById('kCilindroObsUso'); if(kCO) kCO.textContent='Sem bombinha';
+    const kV=document.getElementById('kValidadeUso'); if(kV) kV.textContent='--';
+    const kVO=document.getElementById('kValidadeObsUso'); if(kVO) kVO.textContent='Sem data definida';
+    const nome=document.getElementById('nomeBombinhaUso'); if(nome) nome.textContent='Nenhuma bombinha cadastrada';
+    const tipo=document.getElementById('tipoBombinhaUso'); if(tipo) tipo.textContent='Cadastre uma bombinha para começar.';
+    renderListaBombinhasUsoEolo();
     return;
   }
 
-  if(puffEl){
-    puffEl.textContent=String(bombinha.puffsCartucho || 0);
-  }
+  const puffs=Number(bombinha.puffsCartucho||0);
+  const totalPuffs=Number(bombinha.totalPuffs||0);
+  const cartucho=Number(bombinha.cartuchoAtual||1);
+  const totalCartuchos=Number(bombinha.totalCartuchos||1);
 
-  if(cartuchoEl){
-    cartuchoEl.textContent=
-      `${bombinha.cartuchoAtual || 1} de ${bombinha.totalCartuchos || 1}`;
-  }
+  const nome=document.getElementById('nomeBombinhaUso');
+  if(nome) nome.textContent=bombinha.nome || 'Bombinha';
 
-  if(cilindroEl){
-    cilindroEl.textContent=
-      bombinha.cilindroPresente ? 'Inserido' : 'Removido';
+  const tipo=document.getElementById('tipoBombinhaUso');
+  if(tipo) tipo.textContent=bombinha.conectado ? 'Conectada por Bluetooth' : 'Desconectada';
 
-    cilindroEl.classList.toggle(
-      'status-ok',
-      !!bombinha.cilindroPresente
-    );
+  const kPuffs=document.getElementById('kPuffsUso'); if(kPuffs) kPuffs.textContent=String(puffs);
+  const kPuffsTotal=document.getElementById('kPuffsTotalUso'); if(kPuffsTotal) kPuffsTotal.textContent=String(totalPuffs);
+  const kCartucho=document.getElementById('kCartuchoUso'); if(kCartucho) kCartucho.textContent=String(cartucho);
+  const kCilindros=document.getElementById('kCilindrosUso'); if(kCilindros) kCilindros.textContent=String(totalCartuchos);
 
-    cilindroEl.classList.toggle(
-      'status-alerta',
-      !bombinha.cilindroPresente
-    );
-  }
+  const kC=document.getElementById('kCilindroUso');
+  const kCO=document.getElementById('kCilindroObsUso');
+  if(kC) kC.textContent=bombinha.cilindroPresente ? '🟢' : '🔴';
+  if(kCO) kCO.textContent=bombinha.cilindroPresente ? 'Inserido' : 'Removido';
 
-  if(validadeEl){
-    validadeEl.textContent=
-      bombinha.validade || 'Não informada';
-  }
-
-  if(nomeEl){
-    nomeEl.textContent=bombinha.nome || 'Bombinha';
-  }
-
-  if(statusEl){
-    statusEl.textContent=
-      bombinha.conectado ? 'Conectada' : 'Desconectada';
-
-    statusEl.classList.toggle(
-      'conectado',
-      !!bombinha.conectado
-    );
-  }
-
-  const totalPuffsEl=document.getElementById('total-puffs-bombinha');
-  if(totalPuffsEl){
-    totalPuffsEl.textContent=String(bombinha.totalPuffs || 0);
-  }
-
-  const totalCartuchosEl=document.getElementById('total-cartuchos-bombinha');
-  if(totalCartuchosEl){
-    totalCartuchosEl.textContent=String(bombinha.totalCartuchos || 0);
-  }
-
-  const ultimoUptimeEl=document.getElementById('ultimo-uptime-bombinha');
-  if(ultimoUptimeEl){
-    ultimoUptimeEl.textContent=
-      bombinha.ultimoUptime
-      ? formatarUptimeEolo(bombinha.ultimoUptime)
-      : '—';
-  }
+  const kV=document.getElementById('kValidadeUso');
+  const kVO=document.getElementById('kValidadeObsUso');
+  if(kV) kV.textContent=bombinha.validade || '--';
+  if(kVO) kVO.textContent=bombinha.validade ? 'Data cadastrada' : 'Sem data definida';
 
   atualizarIndicadoresBombinhaEolo(bombinha);
+  renderListaBombinhasUsoEolo();
 }
 
 
 /* ==================== INDICADORES ==================== */
 
 function atualizarIndicadoresBombinhaEolo(bombinha){
-  const puffs=bombinha.puffsCartucho || 0;
+  const puffs=Number(bombinha.puffsCartucho||0);
+  const limite=Math.max(1,Number(bombinha.totalDoses||bombinha.total||200));
 
   const barra=document.getElementById('barra-puffs-cartucho');
-
   if(barra){
-    const limite=200;
     const percentual=Math.min(100,(puffs/limite)*100);
-
     barra.style.width=percentual+'%';
   }
 
   const texto=document.getElementById('texto-puffs-cartucho');
-
   if(texto){
     texto.textContent=`${puffs} puff${puffs===1?'':'s'} registrado${puffs===1?'':'s'}`;
   }
@@ -2150,13 +2366,13 @@ document.addEventListener('click',function(evento){
     fecharFormularioMedicamento();
   }
 
-  const modalBombinha=document.getElementById('modal-bombinha');
+  const modalBombinha=document.getElementById('modal-bombinha-eolo');
 
   if(
     modalBombinha &&
     evento.target===modalBombinha
   ){
-    fecharModalBombinha();
+    fecharModalBombinhaEolo();
   }
 
   const modalExposicao=document.getElementById('modal-exposicao-bombinha');
@@ -2188,7 +2404,7 @@ document.addEventListener('keydown',function(evento){
   if(evento.key!=='Escape') return;
 
   fecharFormularioMedicamento();
-  fecharModalBombinha();
+  fecharModalBombinhaEolo();
   fecharExposicaoBombinhaEolo();
   fecharEmergencia();
   fecharMenu();
@@ -2237,13 +2453,16 @@ document.addEventListener('DOMContentLoaded',function(){
   }
 
   const btnAdicionarBombinha=document.getElementById('btnAdicionarBombinha');
-
   if(btnAdicionarBombinha){
-    btnAdicionarBombinha.addEventListener(
-      'click',
-      abrirModalBombinha
-    );
+    btnAdicionarBombinha.addEventListener('click',abrirModalBombinhaEolo);
   }
+
+  document.querySelectorAll('.botao-add-bombinha-eolo').forEach(botao=>{
+    botao.addEventListener('click',function(evento){
+      evento.preventDefault();
+      abrirModalBombinhaEolo();
+    });
+  });
 
   const btnExposicao=document.getElementById('btnExposicaoBombinha');
 
@@ -3010,6 +3229,11 @@ window.salvarFicha=salvarFicha;
 
 window.abrirModalBombinha=abrirModalBombinha;
 window.fecharModalBombinha=fecharModalBombinha;
+window.abrirModalBombinhaEolo=abrirModalBombinhaEolo;
+window.fecharModalBombinhaEolo=fecharModalBombinhaEolo;
+window.salvarBombinhaEolo=salvarBombinhaEolo;
+window.logBleEolo=logBleEolo;
+window.atualizarConexaoEolo=atualizarConexaoEolo;
 window.adicionarBombinhaManualEolo=adicionarBombinhaManualEolo;
 
 window.conectarBombinha=conectarBombinha;
