@@ -2370,3 +2370,81 @@ body.modo-cuidador .esconder-cuidador {
 .layout-uso-eolo{display:grid;grid-template-columns:260px minmax(0,1fr);gap:18px;align-items:start;max-width:1200px;margin:0 auto}.painel-bombinhas-eolo{background:#fff;border:1px solid #dce8f4;border-radius:18px;padding:16px;box-shadow:0 7px 22px rgba(30,70,110,.06);position:sticky;top:110px}.cabecalho-bombinhas-eolo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}.cabecalho-bombinhas-eolo strong{display:block;color:#123b63;font-size:16px}.cabecalho-bombinhas-eolo span{display:block;color:#718293;font-size:12px;margin-top:3px}.botao-add-bombinha-eolo{width:36px;height:36px;padding:0;font-size:22px;line-height:1}.lista-bombinhas-uso-eolo{display:flex;flex-direction:column;gap:8px}.item-bombinha-eolo{width:100%;display:flex;align-items:center;gap:10px;text-align:left;border:1px solid #dce8f4;background:#f8fbfe;border-radius:12px;padding:11px 10px;cursor:pointer;transition:.18s}.item-bombinha-eolo:hover{border-color:#8dbbe7;background:#f1f8ff}.item-bombinha-eolo.selecionada{border-color:#1e88e5;background:#eef7ff;box-shadow:0 0 0 2px rgba(30,136,229,.08)}.indicador-bombinha-eolo{width:10px;height:10px;border-radius:50%;background:#b8c6d3;flex:0 0 10px}.indicador-bombinha-eolo.conectada{background:#12a150}.dados-item-bombinha-eolo{min-width:0;display:flex;flex-direction:column}.dados-item-bombinha-eolo strong{color:#123b63;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dados-item-bombinha-eolo small{color:#718293;font-size:11px;margin-top:3px}.vazio-bombinha-eolo{cursor:default;display:block}.vazio-bombinha-eolo strong,.vazio-bombinha-eolo span{display:block}.vazio-bombinha-eolo span{margin-top:4px;color:#718293;font-size:11px;line-height:1.4}.layout-uso-eolo .cartao-uso-eolo{min-width:0}
 @media(max-width:900px){.layout-uso-eolo{grid-template-columns:1fr}.painel-bombinhas-eolo{position:static}.lista-bombinhas-uso-eolo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.item-bombinha-eolo{height:100%}}
 @media(max-width:560px){.lista-bombinhas-uso-eolo{grid-template-columns:1fr}.layout-uso-eolo .linha-uso-topo{align-items:flex-start}.layout-uso-eolo .linha-uso-topo .botao-principal{width:100%}}
+
+
+/* ==================== RESUMO DA BOMBINHA NA TELA INICIAL ==================== */
+.detalhe-nivel-inicio{
+  margin-top:8px;
+  text-align:center;
+  color:#718293;
+  font-size:12px;
+  line-height:1.5;
+}
+.relatorios-inicio-eolo{
+  grid-column:1 / -1;
+  margin-top:18px;
+}
+.topo-relatorios-inicio{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:14px;
+  margin-bottom:14px;
+}
+.topo-relatorios-inicio h3{margin:0 0 5px}
+.topo-relatorios-inicio p{margin:0}
+.relatorios-recentes-lista{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+}
+.relatorio-recente-inicio{
+  min-width:0;
+  padding:15px;
+  border:1px solid #e2eaf3;
+  border-radius:12px;
+  background:#f9fbfe;
+}
+.relatorio-recente-topo{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  margin-bottom:10px;
+  color:#244c70;
+  font-size:13px;
+}
+.relatorio-recente-topo .estado-relatorio{
+  padding:5px 8px;
+  font-size:10px;
+}
+.relatorio-recente-inicio p{
+  margin:7px 0 0;
+  font-size:12px;
+  line-height:1.5;
+  color:#586d80;
+  overflow-wrap:anywhere;
+}
+.sem-relatorios-inicio{
+  grid-column:1/-1;
+  padding:18px;
+  text-align:center;
+  color:#718293;
+  background:#f8fbff;
+  border-radius:10px;
+}
+@media(max-width:850px){
+  .relatorios-recentes-lista{grid-template-columns:1fr}
+}
+@media(max-width:650px){
+  .topo-relatorios-inicio{align-items:flex-start;flex-direction:column}
+}
+
+/* ==================== PERFIL DO USUÁRIO ==================== */
+.perfil-cartao-foto{display:flex;align-items:center;gap:18px;background:#fff;border:1px solid #e0eaf4;border-radius:16px;padding:20px;margin:0 auto 18px;max-width:1100px;box-shadow:0 5px 18px rgba(30,70,110,.05)}
+.perfil-foto-preview{width:104px;height:104px;border-radius:50%;object-fit:cover;border:3px solid #e4effa;background:#f4f8fd}
+.perfil-cartao-foto strong{display:block;color:#163f66;font-size:18px}.perfil-cartao-foto p,.perfil-ajuda{color:#718293;font-size:13px;line-height:1.5;margin:5px 0 12px}
+.perfil-escolher-foto{display:inline-flex;align-items:center;cursor:pointer}
+#form-perfil-eolo{max-width:1100px;margin:0 auto}.perfil-secao{background:#fff;border:1px solid #e0eaf4;border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 5px 18px rgba(30,70,110,.04)}
+.perfil-secao h3{margin:0 0 16px;color:#163f66}.perfil-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.perfil-grade .campo-formulario{margin:0;min-width:0}.perfil-grade input{width:100%;box-sizing:border-box}.perfil-acoes{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}.perfil-acoes button{min-width:160px}
+@media(max-width:650px){.perfil-cartao-foto{align-items:flex-start;padding:15px}.perfil-foto-preview{width:78px;height:78px}.perfil-grade{grid-template-columns:1fr}.perfil-secao{padding:15px}.perfil-acoes button{width:100%}}

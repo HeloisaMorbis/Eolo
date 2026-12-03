@@ -407,12 +407,11 @@
             </svg>
             Perguntas Frequentes
           </button>
-          <button class="link-menu" data-target="info" onclick="mostrarPagina('info')">
+          <button class="link-menu" data-target="perfil" onclick="mostrarPagina('perfil')">
             <svg fill="none" height="18" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24" width="18">
-              <circle cx="12" cy="12" r="9"></circle>
-              <path d="M12 16v-5M12 8h.01"></path>
+              <circle cx="12" cy="8" r="4"></circle><path d="M4 20c0-4 4-6 8-6s8 2 8 6"></path>
             </svg>
-            Informações Adicionais
+            Perfil
           </button>
       </nav>
       <button class="sidebar-emergency" onclick="mostrarPagina('crise'); fecharMenu();">
@@ -439,7 +438,7 @@
               <path d="M13.7 21a2 2 0 0 1-3.4 0"></path>
             </svg>
           </button>
-          <button aria-label="Minha conta" class="botao-perfil" onclick="mostrarPagina('info')">
+          <button aria-label="Minha conta" class="botao-perfil" onclick="mostrarPagina('perfil')">
             <svg fill="none" height="19" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24" width="19">
               <circle cx="12" cy="8" r="4"></circle>
               <path d="M4 20c0-4 4-6 8-6s8 2 8 6"></path>
@@ -476,6 +475,7 @@
                   <div class="agua-eolo" id="nivelAgua"></div>
                 </div>
                 <div class="nivel-texto-eolo" id="nivelInfo">Sem dados</div>
+                <div class="detalhe-nivel-inicio" id="nivelDetalheInicio">Cadastre uma bombinha para visualizar o nível.</div>
               </div>
               <div class="cartao-eolo">
                 <h3>Como está o controle da asma?</h3>
@@ -485,6 +485,18 @@
                   simples</button>
                 <h3 class="mt">Bombinha em acompanhamento</h3>
                 <div class="resumo-bombinha-eolo" id="bombinhaResumoInicio">Nenhuma bombinha cadastrada.</div>
+              </div>
+            </div>
+            <div class="cartao-eolo relatorios-inicio-eolo">
+              <div class="topo-relatorios-inicio">
+                <div>
+                  <h3>Relatórios recentes</h3>
+                  <p>Últimos registros diários salvos.</p>
+                </div>
+                <button class="botao-contorno" type="button" onclick="mostrarPagina('relatorios')">Ver todos</button>
+              </div>
+              <div id="relatoriosRecentesInicio" class="relatorios-recentes-lista">
+                <p class="sem-relatorios-inicio">Nenhum registro diário foi salvo ainda.</p>
               </div>
             </div>
           </div>
@@ -709,25 +721,28 @@
 <div class="cartao-historico-eolo"><h3>Registros diários</h3><div id="historicoDiarioEolo"></div></div>
 </section>-->
         <!-- ---------------- INFORMAÇÕES ADICIONAIS ---------------- -->
-        <section class="pagina" id="pagina-info">
+        <section class="pagina" id="pagina-perfil">
           <div class="titulo-pagina">
-            <h2>Informações Adicionais</h2>
-            <p>Sobre a asma e o Éolo</p>
+            <h2>Meu perfil</h2>
+            <p>Consulte e atualize os dados que você informou no cadastro do Éolo.</p>
           </div>
-          <div class="bloco-informacao">
-            <b>Sobre a asma</b>
-            A asma é uma doença crônica que afeta os pulmões e as vias aéreas. Com o tratamento adequado e cuidados
-            diários, é possível ter uma vida ativa e saudável.
+          <div class="perfil-cartao-foto">
+            <img id="perfil-foto-preview" class="perfil-foto-preview" alt="Foto de perfil" src="" />
+            <div><strong id="perfil-nome-resumo">Meu perfil</strong><p>Adicione uma foto para personalizar sua conta.</p>
+              <label class="botao-contorno perfil-escolher-foto" for="perfil-foto-arquivo">Escolher foto</label>
+              <input id="perfil-foto-arquivo" type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="visualizarFotoPerfilEolo(event)" />
+            </div>
           </div>
-          <div class="bloco-informacao">
-            <b>Sobre o projeto</b>
-            O Éolo é um projeto integrador que conecta uma imagem-bombinha inteligente ao aplicativo, permitindo que
-            pacientes e cuidadores acompanhem o uso da medicação em tempo real.
-          </div>
-          <div class="bloco-informacao">
-            <b>Dúvidas?</b>
-            Entre em contato com a equipe pelo suporte do aplicativo.
-          </div>
+          <form id="form-perfil-eolo" onsubmit="salvarPerfilEolo(event)">
+            <div class="perfil-secao"><h3>Dados da conta</h3><div class="perfil-grade">
+              <div class="campo-formulario"><label for="perfil-nome">Nome completo</label><input id="perfil-nome" required /></div>
+              <div class="campo-formulario"><label for="perfil-idade">Idade</label><input id="perfil-idade" type="number" min="1" max="120" /></div>
+              <div class="campo-formulario"><label for="perfil-email">E-mail de acesso</label><input id="perfil-email" type="email" required /></div>
+              <div class="campo-formulario"><label>Tipo de conta</label><input id="perfil-tipo" disabled /></div>
+            </div></div>
+            <div class="perfil-secao"><h3>Dados pessoais e ficha de saúde</h3><p class="perfil-ajuda">Os campos abaixo correspondem às informações preenchidas na ficha durante o cadastro. Campos sem resposta ficarão em branco.</p><div id="perfil-campos-ficha" class="perfil-grade"></div></div>
+            <div class="perfil-acoes"><button class="botao-principal" id="btn-salvar-perfil" type="submit">Salvar alterações</button><button class="botao-contorno" type="button" onclick="mostrarPagina('home')">Cancelar</button></div>
+          </form>
           <button class="botao-contorno botao-bloco" onclick="sairDoSite()">Sair da conta</button>
         </section>
       </main>

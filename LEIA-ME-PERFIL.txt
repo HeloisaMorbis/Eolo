@@ -1,0 +1,21 @@
+ÉOLO — ATUALIZAÇÃO DA PÁGINA PERFIL
+
+O que foi alterado:
+- O botão de perfil no cabeçalho agora abre a página "Meu perfil".
+- O item antigo "Informações Adicionais" do menu foi substituído por "Perfil".
+- A página mostra os dados da conta e os campos da ficha de saúde preenchidos no cadastro.
+- É possível editar os dados e salvar as alterações no Supabase.
+- É possível selecionar uma foto de perfil (JPG, PNG ou WEBP, até 3 MB).
+
+ANTES DE TESTAR A FOTO:
+1. Abra o painel do Supabase do projeto.
+2. Entre em SQL Editor.
+3. Execute o arquivo SUPABASE_PERFIL_EOLO.sql incluído nesta pasta.
+4. Recarregue o site, entre com uma conta e abra Perfil.
+
+Observações:
+- A foto é armazenada no Supabase Storage, no bucket "avatars".
+- O arquivo SQL cria a coluna foto_perfil, o bucket e as políticas para cada usuário gerenciar somente a própria foto.
+- A alteração do e-mail usa o recurso de autenticação do Supabase e pode exigir confirmação por e-mail, conforme as configurações do projeto.
+- A senha não é exibida na página de perfil. Para alterá-la, deve ser utilizado um fluxo seguro de redefinição/alteração de senha.
+- As informações da ficha são carregadas da tabela fichas_saude (campo JSONB dados), conforme a estrutura já usada pelo projeto.

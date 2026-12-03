@@ -252,7 +252,7 @@ async function carregarDadosBancoEolo(){
 }
 
 async function salvarFichaNoBancoEolo(ficha){
-  if(!bancoEoloPronto || !pacienteBancoEolo) return;
+  if(!bancoEoloPronto || !pacienteBancoEolo) return false;
   const existente = await eoloSupabase
     .from('fichas_saude')
     .select('id')
@@ -260,7 +260,7 @@ async function salvarFichaNoBancoEolo(ficha){
     .limit(1)
     .maybeSingle();
 
-  if(existente.error){ console.error('Erro ao localizar ficha:', existente.error); return; }
+  if(existente.error){ console.error('Erro ao localizar ficha:', existente.error); return false; }
 
   let resultado;
   if(existente.data?.id){
@@ -268,7 +268,8 @@ async function salvarFichaNoBancoEolo(ficha){
   }else{
     resultado = await eoloSupabase.from('fichas_saude').insert({paciente_id:pacienteBancoEolo.id, dados:ficha});
   }
-  if(resultado.error) console.error('Erro ao salvar ficha no Supabase:', resultado.error);
+  if(resultado.error){ console.error('Erro ao salvar ficha no Supabase:', resultado.error); return false; }
+  return true;
 }
 
 async function salvarMedicamentoNoBancoEolo(medicamento){
@@ -547,11 +548,114 @@ const informacoesPaginas = {
   registro: { title: 'Registro Diário', sub: 'Registre como você está hoje.' },
   relatorios: { title: 'Relatórios', sub: 'Veja seus registros.' },
   faq: { title: 'Perguntas Frequentes', sub: 'Tire suas dúvidas.' },
-  info: { title: 'Informações Adicionais', sub: 'Sobre a asma e o Éolo.' }
+  perfil: { title: 'Meu perfil', sub: 'Consulte e atualize seus dados cadastrados.' }
 };
+
+
+/* ==================== PERFIL DO USUÁRIO ==================== */
+const camposPerfilEolo = [
+  ['codigo','Código do participante'],['dataHoje','Data informada no cadastro','date'],['respondente','Quem respondeu'],
+  ['nascimento','Data de nascimento','date'],['cpf','CPF'],['telefone','Telefone'],['telefoneEmergencia','Telefone para emergência'],
+  ['cuidador','Nome do cuidador'],['telefoneCuidador','Telefone do cuidador'],['atendimento','Serviço de saúde'],['plano','Plano de saúde'],
+  ['endereco','Endereço'],['peso','Peso (kg)'],['altura','Altura (cm)'],['imc','IMC'],['idadeAsma','Idade em que começou a asma'],
+  ['outrasDoencas','Outras doenças'],['outros','Outros problemas de saúde'],['bombinhaDiaria','Bombinha de uso diário'],['bombinhaCrise','Bombinha para crises'],
+  ['freqCrise','Frequência de uso na crise'],['comprimido','Usou comprimido/xarope no último ano?'],['criseForte','Teve crise forte este ano?'],
+  ['internacao','Precisou de internação este ano?'],['adesao','Como avalia o uso do medicamento diário?'],
+  ['u4_faltaAr','Falta de ar nas últimas 4 semanas'],['u4_noite','Sintomas durante a noite'],['u4_alivio','Uso de bombinha de alívio'],['u4_deixou','Deixou de fazer atividades']
+];
+let fotoPerfilArquivoEolo = null;
+
+function criarCampoPerfilEolo(chave, rotulo, valor, tipo='text'){
+  const id='perfil-ficha-'+chave;
+  const seguro=String(valor ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return `<div class="campo-formulario"><label for="${id}">${rotulo}</label><input id="${id}" data-perfil-chave="${chave}" type="${tipo}" value="${seguro}" /></div>`;
+}
+
+async function carregarPerfilEolo(){
+  if(!usuarioBancoEolo || !usuarioAuthEolo) return;
+  const ficha=lerEolo(chaveFichaEolo(),{});
+  document.getElementById('perfil-nome').value=usuarioBancoEolo.nome || ficha.nome || '';
+  document.getElementById('perfil-idade').value=usuarioBancoEolo.idade || ficha.idade || '';
+  document.getElementById('perfil-email').value=usuarioAuthEolo.email || usuarioBancoEolo.email || '';
+  document.getElementById('perfil-tipo').value=usuarioBancoEolo.tipo_usuario || tipoUsuario;
+  document.getElementById('perfil-nome-resumo').textContent=usuarioBancoEolo.nome || ficha.nome || 'Meu perfil';
+  const foto=usuarioBancoEolo.foto_perfil || '';
+  const img=document.getElementById('perfil-foto-preview');
+  img.src=foto || 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100%" height="100%" rx="50" fill="#e8f2fc"/><circle cx="50" cy="38" r="18" fill="#8ab5df"/><path d="M15 95c3-24 18-34 35-34s32 10 35 34" fill="#8ab5df"/></svg>');
+  const container=document.getElementById('perfil-campos-ficha');
+  const campos=camposPerfilEolo.map(([k,l,t])=>criarCampoPerfilEolo(k,l,ficha[k] || '',t)).join('');
+  const saude=Object.entries(ficha.saude || {}).map(([k,v])=>{const pergunta=PERGUNTAS_SAUDE_EOLO.find(p=>p[0]===k);return criarCampoPerfilEolo('saude.'+k,pergunta?.[1] || ('Saúde: '+k.replace(/_/g,' ')),v);}).join('');
+  const remedios=criarCampoPerfilEolo('remediosDiarios','Medicamentos diários (nome — dose — horário, um por linha)',(ficha.remediosDiarios||[]).map(r=>[r.nome,r.dose,r.horario].filter(Boolean).join(' — ')).join('\n'));
+  const doencas=criarCampoPerfilEolo('doencas','Doenças assinaladas (separadas por vírgula)',(ficha.doencas||[]).join(', '));
+  container.innerHTML=campos+saude+doencas+remedios;
+}
+
+function visualizarFotoPerfilEolo(event){
+  const arquivo=event.target.files?.[0];
+  if(!arquivo) return;
+  if(!['image/jpeg','image/png','image/webp'].includes(arquivo.type)){mostrarAviso('Escolha uma imagem JPG, PNG ou WEBP.');event.target.value='';return;}
+  if(arquivo.size>3*1024*1024){mostrarAviso('A foto deve ter no máximo 3 MB.');event.target.value='';return;}
+  fotoPerfilArquivoEolo=arquivo;
+  document.getElementById('perfil-foto-preview').src=URL.createObjectURL(arquivo);
+}
+
+async function salvarPerfilEolo(event){
+  event.preventDefault();
+  if(!eoloSupabase || !usuarioAuthEolo || !usuarioBancoEolo || !pacienteBancoEolo){mostrarAviso('Entre novamente na sua conta para editar o perfil.');return;}
+  const botao=document.getElementById('btn-salvar-perfil');botao.disabled=true;botao.textContent='Salvando...';
+  try{
+    const nome=document.getElementById('perfil-nome').value.trim();
+    const idade=Number(document.getElementById('perfil-idade').value)||null;
+    const email=document.getElementById('perfil-email').value.trim().toLowerCase();
+    const emailFoiAlterado=email!==usuarioAuthEolo.email;
+    if(!nome || !email){throw new Error('Preencha nome e e-mail.');}
+    if(idade!==null && (idade<1 || idade>120)){throw new Error('Informe uma idade entre 1 e 120 anos.');}
+    const ficha={...lerEolo(chaveFichaEolo(),{}),nome,idade:String(idade||''),email};
+    document.querySelectorAll('[data-perfil-chave]').forEach(el=>{
+      const k=el.dataset.perfilChave, v=el.value.trim();
+      if(k.startsWith('saude.')){ficha.saude={...(ficha.saude||{}),[k.slice(6)]:v};}
+      else if(k==='doencas'){ficha.doencas=v.split(',').map(x=>x.trim()).filter(Boolean);}
+      else if(k==='remediosDiarios'){ficha.remediosDiarios=v.split('\n').map(l=>{const [nome,dose,horario]=l.split('—').map(x=>x.trim());return {nome:nome||'',dose:dose||'',horario:horario||''};}).filter(x=>x.nome);}
+      else ficha[k]=v;
+    });
+    if(fotoPerfilArquivoEolo){
+      const extensao=fotoPerfilArquivoEolo.name.split('.').pop().toLowerCase();
+      const caminho=`${usuarioAuthEolo.id}/avatar-${Date.now()}.${extensao}`;
+      const upload=await eoloSupabase.storage.from('avatars').upload(caminho,fotoPerfilArquivoEolo,{upsert:true,contentType:fotoPerfilArquivoEolo.type});
+      if(upload.error) throw new Error('Não foi possível enviar a foto. Confira se o bucket avatars foi criado no Supabase. '+upload.error.message);
+      const urlFoto=eoloSupabase.storage.from('avatars').getPublicUrl(caminho).data.publicUrl;
+      ficha.fotoPerfil=urlFoto;
+      const atualFoto=await eoloSupabase.from('usuarios').update({foto_perfil:urlFoto}).eq('id',usuarioBancoEolo.id);
+      if(atualFoto.error) throw atualFoto.error;
+      usuarioBancoEolo={...usuarioBancoEolo,foto_perfil:urlFoto};fotoPerfilArquivoEolo=null;
+    }
+    const atualUsuario=await eoloSupabase.from('usuarios').update({nome,idade,email}).eq('id',usuarioBancoEolo.id);
+    if(atualUsuario.error) throw atualUsuario.error;
+    const atualPaciente=await eoloSupabase.from('pacientes').update({nome,email}).eq('id',pacienteBancoEolo.id);
+    if(atualPaciente.error) throw atualPaciente.error;
+    if(emailFoiAlterado){
+      const alteracaoEmail=await eoloSupabase.auth.updateUser({email});
+      if(alteracaoEmail.error) throw new Error('Os dados do perfil foram salvos, mas o Supabase não aceitou a alteração do e-mail: '+alteracaoEmail.error.message);
+      usuarioAuthEolo={...usuarioAuthEolo,email};
+    }
+    const fichaSalva=await salvarFichaNoBancoEolo(ficha);
+    if(!fichaSalva) throw new Error('Não foi possível salvar a ficha de saúde no banco de dados. Confira as políticas do Supabase.');
+    salvarEolo(chaveFichaEolo(),ficha);
+    usuarioBancoEolo={...usuarioBancoEolo,nome,idade,email};pacienteBancoEolo={...pacienteBancoEolo,nome,email};
+    document.getElementById('perfil-nome-resumo').textContent=nome;
+    mostrarAviso(emailFoiAlterado?'Perfil salvo. Confira sua caixa de entrada para confirmar o novo e-mail.':'Perfil atualizado com sucesso!');
+    await carregarPerfilEolo();
+  }catch(erro){console.error('Erro ao salvar perfil:',erro);mostrarAviso(erro.message || 'Não foi possível salvar as alterações.');}
+  finally{botao.disabled=false;botao.textContent='Salvar alterações';}
+}
 
 /* ==================== TROCAR DE PÁGINA ==================== */
 function mostrarPagina(nomePagina){
+  if(nomePagina==='perfil'){ setTimeout(carregarPerfilEolo, 0); }
+  if(nomePagina==='inicio' || nomePagina==='home'){
+    renderUsoBombinhaEolo();
+    renderRelatoriosRecentesInicio();
+  }
   document.querySelectorAll('.pagina').forEach(p => p.classList.remove('active'));
   document.getElementById('pagina-' + (nomePagina === 'home' ? 'inicio' : nomePagina)).classList.add('active');
 
@@ -985,6 +1089,7 @@ function mostrarRelatorios(){
 
     lista.appendChild(card);
   });
+  renderRelatoriosRecentesInicio();
 }
 
 function excluirRegistro(id){
@@ -2086,6 +2191,104 @@ function iniciarBluetoothEolo(){
    RENDERIZAÇÃO — USO DA BOMBINHA
    ===================================================== */
 
+function renderInicioEolo(){
+  const bombinha=bombinhaAtualEolo;
+  const ids=['kPuffs','kPuffsTotal','kCartucho','kCilindros'];
+  if(!bombinha){
+    ids.forEach(id=>{const el=document.getElementById(id); if(el) el.textContent='0';});
+    const cilindro=document.getElementById('kCilindro');
+    const cilindroObs=document.getElementById('kCilindroObs');
+    const validade=document.getElementById('kValidade');
+    const validadeObs=document.getElementById('kValidadeObs');
+    if(cilindro) cilindro.textContent='—';
+    if(cilindroObs) cilindroObs.textContent='Sem bombinha';
+    if(validade) validade.textContent='--';
+    if(validadeObs) validadeObs.textContent='Sem data definida';
+    const nivel=document.getElementById('nivelAgua');
+    const nivelInfo=document.getElementById('nivelInfo');
+    const nivelDetalhe=document.getElementById('nivelDetalheInicio');
+    if(nivel) nivel.style.height='0%';
+    if(nivelInfo) nivelInfo.textContent='Sem dados';
+    if(nivelDetalhe) nivelDetalhe.textContent='Cadastre uma bombinha para visualizar o nível.';
+    const resumo=document.getElementById('bombinhaResumoInicio');
+    if(resumo) resumo.textContent='Nenhuma bombinha cadastrada.';
+    renderRelatoriosRecentesInicio();
+    return;
+  }
+
+  const puffs=Number(bombinha.puffsCartucho||0);
+  const totalPuffs=Number(bombinha.totalPuffs||0);
+  const cartucho=Number(bombinha.cartuchoAtual||1);
+  const totalCartuchos=Number(bombinha.totalCartuchos||1);
+  const capacidade=Math.max(1,Number(bombinha.totalDoses||bombinha.total||200));
+  const restantes=Math.max(0,capacidade-puffs);
+  const percentual=Math.max(0,Math.min(100,(restantes/capacidade)*100));
+
+  const valores={
+    kPuffs:puffs,
+    kPuffsTotal:totalPuffs,
+    kCartucho:cartucho,
+    kCilindros:totalCartuchos
+  };
+  Object.entries(valores).forEach(([id,valor])=>{
+    const el=document.getElementById(id);
+    if(el) el.textContent=String(valor);
+  });
+
+  const cilindro=document.getElementById('kCilindro');
+  const cilindroObs=document.getElementById('kCilindroObs');
+  if(cilindro) cilindro.textContent=bombinha.cilindroPresente!==false?'🟢':'🔴';
+  if(cilindroObs) cilindroObs.textContent=bombinha.cilindroPresente!==false?'Inserido':'Removido';
+
+  const validade=document.getElementById('kValidade');
+  const validadeObs=document.getElementById('kValidadeObs');
+  if(validade) validade.textContent=bombinha.validade||'--';
+  if(validadeObs) validadeObs.textContent=bombinha.validade?'Data cadastrada':'Sem data definida';
+
+  const nivel=document.getElementById('nivelAgua');
+  const nivelInfo=document.getElementById('nivelInfo');
+  const nivelDetalhe=document.getElementById('nivelDetalheInicio');
+  if(nivel) nivel.style.height=percentual+'%';
+  if(nivelInfo) nivelInfo.textContent=`${restantes} de ${capacidade} doses restantes (${Math.round(percentual)}%)`;
+  if(nivelDetalhe) nivelDetalhe.textContent=`${puffs} puff${puffs===1?'':'s'} registrado${puffs===1?'':'s'} neste cartucho`;
+
+  const resumo=document.getElementById('bombinhaResumoInicio');
+  if(resumo){
+    resumo.innerHTML=`<strong>${escaparTexto(bombinha.nome||'Bombinha')}</strong><br>
+      <span>${bombinha.conectado?'Conectada por Bluetooth':'Desconectada'}</span><br>
+      <span>Medicamento: ${escaparTexto(bombinha.medicamento||'Não informado')}</span>`;
+  }
+  renderRelatoriosRecentesInicio();
+}
+
+function renderRelatoriosRecentesInicio(){
+  const lista=document.getElementById('relatoriosRecentesInicio');
+  if(!lista) return;
+  const registros=pegarRegistros().sort((a,b)=>new Date(b.data||0)-new Date(a.data||0)).slice(0,3);
+  lista.innerHTML='';
+  if(!registros.length){
+    lista.innerHTML='<p class="sem-relatorios-inicio">Nenhum registro diário foi salvo ainda.</p>';
+    return;
+  }
+  registros.forEach(registro=>{
+    const card=document.createElement('article');
+    card.className='relatorio-recente-inicio';
+    const data=registro.data?new Date(registro.data):null;
+    const dataTexto=data&&!Number.isNaN(data.getTime())?data.toLocaleDateString('pt-BR'):'Data não informada';
+    const humor=String(registro.humor||'não informado').toLowerCase();
+    const sintomas=Array.isArray(registro.sintomas)?registro.sintomas.join(', '):'Não informados';
+    card.innerHTML=`
+      <div class="relatorio-recente-topo">
+        <strong>${escaparTexto(dataTexto)}</strong>
+        <span class="estado-relatorio estado-${escaparTexto(humor)}">${escaparTexto(humor.toUpperCase())}</span>
+      </div>
+      <p><b>Sintomas:</b> ${escaparTexto(sintomas||'Nenhum informado')}</p>
+      <p><b>Medicamento de alívio:</b> ${escaparTexto(registro.usouAlivio||'Não informado')}</p>
+    `;
+    lista.appendChild(card);
+  });
+}
+
 function renderUsoBombinhaEolo(){
   const bombinha=bombinhaAtualEolo;
 
@@ -2099,6 +2302,7 @@ function renderUsoBombinhaEolo(){
     const nome=document.getElementById('nomeBombinhaUso'); if(nome) nome.textContent='Nenhuma bombinha cadastrada';
     const tipo=document.getElementById('tipoBombinhaUso'); if(tipo) tipo.textContent='Cadastre uma bombinha para começar.';
     renderListaBombinhasUsoEolo();
+    renderInicioEolo();
     return;
   }
 
@@ -2130,6 +2334,7 @@ function renderUsoBombinhaEolo(){
 
   atualizarIndicadoresBombinhaEolo(bombinha);
   renderListaBombinhasUsoEolo();
+  renderInicioEolo();
 }
 
 
@@ -3272,3 +3477,4 @@ window.abrirFaq=abrirFaq;
 /* =====================================================
    FIM DO SCRIPT.JS
    ===================================================== */
+window.visualizarFotoPerfilEolo=visualizarFotoPerfilEolo; window.salvarPerfilEolo=salvarPerfilEolo;
